@@ -57,41 +57,58 @@ const SHOWCASE_PROJECTS = [
   },
 ];
 
+
 export default function HomePage() {
   return (
     <PublicShell>
-      {/* HERO SECTION (Virelune Hero with Glow Mint & Glow Yellow ambient blurs) */}
+      {/* HERO SECTION */}
       <section className="relative overflow-hidden border-b border-[#E3E2DC] bg-[#F7F6F2] pb-20 pt-14 sm:pb-24 sm:pt-20 lg:pb-[120px] lg:pt-24">
+        {/* Hero Background Image */}
+        <img
+          src="/images/hero-architecture.jpg"
+          alt="Minimalist modern residential architecture"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        />
+
+        {/* Subtle Readability Overlay */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#F7F6F2]/35 via-[#F7F6F2]/20 to-[#F7F6F2]/10"
+        />
+
         {/* Ambient Virelune Glows */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#C8F0BE]/50 blur-[110px]"
+          className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#C8F0BE]/30 blur-[110px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-12 h-96 w-96 rounded-full bg-[#EFF29B]/60 blur-[120px]"
+          className="pointer-events-none absolute right-0 top-12 h-96 w-96 rounded-full bg-[#EFF29B]/30 blur-[120px]"
         />
 
-        <div className="relative mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-12">
+        {/* Hero Content */}
+        <div className="relative z-10 mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-12">
           {/* Eyebrow Row */}
           <Reveal>
-            <div className="mb-6 flex items-center justify-between border-b border-[#E3E2DC] pb-4">
-              <span className="v-label text-[#5C5C57]">AI Real Estate Sales &amp; Lead Platform</span>
-              <span className="v-number text-[#5C5C57]">2026</span>
+            <div className="mb-6 flex items-center justify-between border-b border-[#111111]/15 pb-4">
+              <span className="v-label text-[#111111]/80">
+                AI Real Estate Sales &amp; Lead Platform
+              </span>
+              <span className="v-number text-[#111111]/80">2026</span>
             </div>
           </Reveal>
 
-          {/* Wordmark / H1 */}
+          {/* Main Heading */}
           <Reveal delay={0.05}>
             <h1 className="v-h1 max-w-5xl text-[#111111]">
               Clarity for every property inquiry.
             </h1>
           </Reveal>
 
-          {/* Intro Row */}
-          <div className="mt-12 grid items-end gap-10 lg:mt-16 lg:grid-cols-12 lg:gap-12">
-            <Reveal delay={0.1} className="lg:col-span-5">
-              <p className="v-body-large text-[#5C5C57]">
+          {/* Intro & Actions — original spacing preserved */}
+          <div className="mt-10 max-w-2xl lg:mt-14">
+            <Reveal delay={0.1}>
+              <p className="v-body-large text-[#2E2E2B]">
                 EstateIQ connects prospective buyers with curated residential projects through
                 natural AI conversations, while giving sales teams explainable intent scoring,
                 pipeline control, and human-approved follow-ups.
@@ -105,6 +122,7 @@ export default function HomePage() {
                   <MessageSquareText className="h-4 w-4" />
                   Start AI Chat
                 </Link>
+
                 <Link
                   href="/capture"
                   className="v-link-hover v-button-text inline-flex h-12 items-center gap-2 rounded-full border border-[#E3E2DC] bg-white px-6 text-[#111111] hover:border-[#111111]"
@@ -114,27 +132,10 @@ export default function HomePage() {
                 </Link>
               </div>
             </Reveal>
-
-            <Reveal delay={0.2} className="lg:col-span-7">
-              <div className="group overflow-hidden rounded-2xl border border-[#E3E2DC] bg-white">
-                <div className="aspect-[16/10] overflow-hidden bg-[#E3E2DC]">
-                  <img
-                    src="/images/hero-architecture.jpg"
-                    alt="Minimalist modern residential architecture"
-                    className="v-image-zoom h-full w-full object-cover"
-                  />
-                </div>
-                <div className="flex items-center justify-between px-5 py-3.5">
-                  <span className="v-label text-[#5C5C57]">
-                    Curated Residential Architecture
-                  </span>
-                  <span className="v-number text-xs text-[#A6A6A1]">01 </span>
-                </div>
-              </div>
-            </Reveal>
           </div>
         </div>
       </section>
+    
 
       {/* INTRODUCTION SECTION */}
       <section className="border-b border-[#E3E2DC] bg-white py-20 lg:py-[120px]">
