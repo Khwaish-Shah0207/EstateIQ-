@@ -128,7 +128,7 @@ export default function HomePage() {
                   <span className="v-label text-[#5C5C57]">
                     Curated Residential Architecture
                   </span>
-                  <span className="v-number text-xs text-[#A6A6A1]">01 / PORTFOLIO</span>
+                  <span className="v-number text-xs text-[#A6A6A1]">01 </span>
                 </div>
               </div>
             </Reveal>

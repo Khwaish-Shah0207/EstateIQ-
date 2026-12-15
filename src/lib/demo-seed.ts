@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { calculateLeadScore } from "./scoring";
 import { LEAD_SPECS, SAMPLE_PROJECTS } from "./demo-seed-data";
 import { DEMO_EMAIL } from "./auth";
+import { formatCurrencyText } from "./utils";
 import type { Project } from "@/types/database";
 
 /** Finds the demo@estateiq.app user ID if it exists. */
@@ -233,7 +234,7 @@ export async function seedDemoWorkspace(
         idx === 0
           ? `Hi ${lead.name}, looking forward to welcoming you tomorrow at ${projects[0].name}! Please reply if you need the Google Maps pin or want to adjust the time.`
           : idx === 1
-          ? `Hi ${lead.name}, thank you for sharing your requirements (${lead.budget_display ?? "your budget"}). I've shortlisted matching units at ${projects[1].name}. Would Saturday morning work for a quick visit?`
+          ? `Hi ${lead.name}, thank you for sharing your requirements (${lead.budget_display ? formatCurrencyText(lead.budget_display) : "your budget"}). I've shortlisted matching units at ${projects[1].name}. Would Saturday morning work for a quick visit?`
           : `Hi ${lead.name}, thanks for reaching out to EstateIQ! I noticed you're exploring ${lead.preferred_location ?? "Bengaluru & Hyderabad"}. Happy to share floor plans and current availability whenever convenient.`,
       status: "pending",
       created_by: demoUserId,
@@ -262,7 +263,7 @@ export async function seedDemoWorkspace(
         lead.stage === "Booked"
           ? "Stage updated to Booked"
           : `New ${lead.source} lead captured`,
-      description: `${lead.name} scored ${lead.score}/100 (${lead.score_tier})${lead.budget_display ? ` · Budget: ${lead.budget_display}` : ""}`,
+      description: `${lead.name} scored ${lead.score}/100 (${lead.score_tier})${lead.budget_display ? ` · Budget: ${formatCurrencyText(lead.budget_display)}` : ""}`,
       actor_name: lead.source === "Chat" ? "EstateIQ AI" : "System",
       metadata: { is_demo: true },
       created_at: lead.created_at,
