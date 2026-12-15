@@ -4,21 +4,29 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  Activity as ActivityIcon,
+  AlertCircle,
   ArrowLeft,
+  BarChart3,
   Building2,
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
+  Clock,
+  Compass,
   Edit3,
   FileAudio2,
   Loader2,
   Mail,
   MessageCircle,
   Phone,
+  RefreshCw,
   Send,
   Sparkles,
+  TrendingUp,
   Upload,
   X,
+  Zap,
 } from "lucide-react";
 import {
   Button,
@@ -34,12 +42,15 @@ import {
 } from "@/components/ui";
 import { matchProjectsForLead } from "@/lib/matching";
 import { buildWhatsAppUrl } from "@/lib/messaging";
+import { calculateEngagementInsights, formatDurationMinutes } from "@/lib/engagement-insights";
+import type { BuyerIntentAssessment } from "@/lib/buyer-intent";
 import { FormattedText } from "@/components/FormattedText";
 import { buildGoogleCalendarUrl, formatCurrencyText, formatDateTime, timeAgo } from "@/lib/utils";
 import type {
   Activity,
   Appointment,
   CallSummary,
+  ChatMessage,
   FollowUpChannel,
   FollowUpDraft,
   FollowUpType,
@@ -47,6 +58,31 @@ import type {
   LeadStage,
   Project,
 } from "@/types/database";
+
+function intentToneClass(value: string): string {
+  switch (value) {
+    case "high":
+    case "confident":
+    case "increasing":
+      return "bg-[#C8F0BE] text-[#111111] border-[#9fd492]";
+    case "medium":
+    case "considering":
+    case "stable":
+      return "bg-[#EFF29B] text-[#111111] border-[#d7db72]";
+    case "decreasing":
+    case "hesitant":
+      return "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]";
+    default:
+      return "bg-[#F7F6F2] text-[#5C5C57] border-[#E3E2DC]";
+  }
+}
+
+function formatEnumLabel(value: string): string {
+  return value
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
 
 export default function LeadDetailPage() {
   const params = useParams<{ id: string }>();
@@ -58,6 +94,11 @@ export default function LeadDetailPage() {
   const [drafts, setDrafts] = React.useState<FollowUpDraft[]>([]);
   const [callSummaries, setCallSummaries] = React.useState<CallSummary[]>([]);
   const [activities, setActivities] = React.useState<Activity[]>([]);
+  const [messages, setMessages] = React.useState<ChatMessage[]>([]);
+  const [intentAssessment, setIntentAssessment] = React.useState<BuyerIntentAssessment | null>(null);
+  const [intentAssessedAt, setIntentAssessedAt] = React.useState<string | null>(null);
+  const [intentBusy, setIntentBusy] = React.useState(false);
+  const [intentError, setIntentError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
@@ -103,7 +144,22 @@ export default function LeadDetailPage() {
       setAppointments(data.appointments ?? []);
       setDrafts(data.drafts ?? []);
       setCallSummaries(data.callSummaries ?? []);
-      setActivities(data.activities ?? []);
+      setMessages(data.messages ?? []);
+      const loadedActivities: Activity[] = data.activities ?? [];
+      setActivities(loadedActivities);
+      const latestIntentActivity = loadedActivities.find(
+        (a) => a.type === "buyer_intent_assessment"
+      );
+      if (latestIntentActivity?.metadata) {
+        const meta = latestIntentActivity.metadata as {
+          assessment?: BuyerIntentAssessment;
+          assessed_at?: string;
+        };
+        if (meta.assessment) {
+          setIntentAssessment(meta.assessment);
+          setIntentAssessedAt(meta.assessed_at ?? latestIntentActivity.created_at);
+        }
+      }
       if (!visitProjectId && data.projects?.[0]?.id) {
         setVisitProjectId(data.lead.preferred_project_id || data.projects[0].id);
       }
@@ -302,6 +358,32 @@ export default function LeadDetailPage() {
     }
   }
 
+  async function handleAssessIntent() {
+    if (!lead) return;
+    setIntentBusy(true);
+    setIntentError(null);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/intent-assessment`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to assess buyer intent");
+      setIntentAssessment(data.assessment);
+      setIntentAssessedAt(data.assessedAt ?? new Date().toISOString());
+      notify("Buyer intent assessment updated.");
+      loadData();
+    } catch (err) {
+      setIntentError(err instanceof Error ? err.message : "Could not assess buyer intent.");
+    } finally {
+      setIntentBusy(false);
+    }
+  }
+
+  const engagementInsights = React.useMemo(
+    () => calculateEngagementInsights(messages),
+    [messages]
+  );
+
   if (loading) {
     return (
       <div className="flex items-center justify-center p-16 text-sm text-slate-500">
@@ -455,6 +537,284 @@ export default function LeadDetailPage() {
                   );
                 })}
               </div>
+            </CardContent>
+          </Card>
+
+          {/* B. AI Buyer Intent Assessment */}
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Compass className="h-4 w-4 text-[#111111]" />
+                  AI Buyer Intent
+                </CardTitle>
+                <p className="text-xs text-[#5C5C57]">
+                  Qualitative purchasing readiness from conversation context (separate from deterministic score)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {intentAssessedAt && (
+                  <span className="text-[11px] text-[#5C5C57]">
+                    Updated {timeAgo(intentAssessedAt)}
+                  </span>
+                )}
+                <Button
+                  size="sm"
+                  variant={intentAssessment ? "secondary" : "primary"}
+                  onClick={handleAssessIntent}
+                  disabled={intentBusy}
+                >
+                  {intentBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  {intentAssessment ? "Refresh Assessment" : "Assess Buyer Intent"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {intentError && (
+                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {intentError}
+                </div>
+              )}
+
+              {!intentAssessment ? (
+                <div className="rounded-xl border border-dashed border-[#E3E2DC] bg-[#F7F6F2] p-5 text-center">
+                  <p className="text-sm font-medium text-[#111111]">
+                    No AI intent assessment generated yet
+                  </p>
+                  <p className="mt-1 text-xs text-[#5C5C57]">
+                    Click &ldquo;Assess Buyer Intent&rdquo; to evaluate buying signals, hesitation, objections, and conversation progression across{" "}
+                    {messages.filter((m) => m.role !== "system").length} recorded message
+                    {messages.filter((m) => m.role !== "system").length === 1 ? "" : "s"}.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Intent Level
+                      </p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${intentToneClass(
+                          intentAssessment.intent_level
+                        )}`}
+                      >
+                        {formatEnumLabel(intentAssessment.intent_level)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Certainty
+                      </p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${intentToneClass(
+                          intentAssessment.purchase_certainty
+                        )}`}
+                      >
+                        {formatEnumLabel(intentAssessment.purchase_certainty)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Interest
+                      </p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${intentToneClass(
+                          intentAssessment.interest_level
+                        )}`}
+                      >
+                        {formatEnumLabel(intentAssessment.interest_level)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Urgency
+                      </p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${intentToneClass(
+                          intentAssessment.urgency
+                        )}`}
+                      >
+                        {formatEnumLabel(intentAssessment.urgency)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Trend
+                      </p>
+                      <span
+                        className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${intentToneClass(
+                          intentAssessment.intent_trend
+                        )}`}
+                      >
+                        {formatEnumLabel(intentAssessment.intent_trend)}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-[#E3E2DC] bg-[#F7F6F2] p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-[#5C5C57]">
+                        Confidence
+                      </p>
+                      <p className="mt-1.5 text-sm font-semibold text-[#111111]">
+                        {intentAssessment.confidence}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E3E2DC] bg-white p-3.5 text-xs leading-relaxed text-[#111111]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5C57]">
+                      Assessment Summary
+                    </p>
+                    <p className="mt-1">{intentAssessment.assessment_summary}</p>
+                    <p className="mt-2 border-t border-[#E3E2DC] pt-2 text-[#5C5C57]">
+                      <span className="font-medium text-[#111111]">Progression: </span>
+                      {intentAssessment.conversation_progression}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111111]">
+                        Buying Signals ({intentAssessment.buying_signals.length})
+                      </p>
+                      {intentAssessment.buying_signals.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-[#5C5C57]">No explicit buying signals yet.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {intentAssessment.buying_signals.map((item, idx) => (
+                            <li key={idx} className="text-xs">
+                              <p className="font-medium text-[#111111]">{item.signal}</p>
+                              <p className="text-[11px] text-[#5C5C57]">&ldquo;{item.evidence}&rdquo;</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111111]">
+                        Hesitation Signals ({intentAssessment.hesitation_signals.length})
+                      </p>
+                      {intentAssessment.hesitation_signals.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-[#5C5C57]">No hesitation signals observed.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {intentAssessment.hesitation_signals.map((item, idx) => (
+                            <li key={idx} className="text-xs">
+                              <p className="font-medium text-[#111111]">{item.signal}</p>
+                              <p className="text-[11px] text-[#5C5C57]">&ldquo;{item.evidence}&rdquo;</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#111111]">
+                        Explicit Objections ({intentAssessment.objections.length})
+                      </p>
+                      {intentAssessment.objections.length === 0 ? (
+                        <p className="mt-1.5 text-xs text-[#5C5C57]">No explicit objections raised.</p>
+                      ) : (
+                        <ul className="mt-2 space-y-2">
+                          {intentAssessment.objections.map((item, idx) => (
+                            <li key={idx} className="text-xs">
+                              <p className="font-medium text-[#111111]">{item.objection}</p>
+                              <p className="text-[11px] text-[#5C5C57]">&ldquo;{item.evidence}&rdquo;</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* C. Engagement Insights */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="space-y-0.5">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <BarChart3 className="h-4 w-4 text-[#111111]" />
+                  Engagement Insights
+                </CardTitle>
+                <p className="text-xs text-[#5C5C57]">
+                  Descriptive responsiveness metrics from conversation timestamps
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${intentToneClass(
+                  engagementInsights.engagementTrend
+                )}`}
+              >
+                <TrendingUp className="h-3 w-3" />
+                {formatEnumLabel(engagementInsights.engagementTrend)}
+              </span>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                  <p className="text-[11px] text-[#5C5C57]">Buyer / Agent Messages</p>
+                  <p className="mt-1 text-base font-semibold text-[#111111]">
+                    {engagementInsights.buyerMessageCount} / {engagementInsights.agentMessageCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                  <p className="text-[11px] text-[#5C5C57]">Avg Buyer Reply</p>
+                  <p className="mt-1 text-base font-semibold text-[#111111]">
+                    {formatDurationMinutes(engagementInsights.avgBuyerResponseMinutes)}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#5C5C57]">
+                    Median: {formatDurationMinutes(engagementInsights.medianBuyerResponseMinutes)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                  <p className="text-[11px] text-[#5C5C57]">Active Days / 7d Replies</p>
+                  <p className="mt-1 text-base font-semibold text-[#111111]">
+                    {engagementInsights.activeConversationDays}d / {engagementInsights.recentReplies7d}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E3E2DC] bg-[#F7F6F2] p-3">
+                  <p className="text-[11px] text-[#5C5C57]">Unanswered Agent Msgs</p>
+                  <p className="mt-1 text-base font-semibold text-[#111111]">
+                    {engagementInsights.unansweredAgentMessages}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#5C5C57]">
+                    Last reply:{" "}
+                    {engagementInsights.lastBuyerReplyAt
+                      ? timeAgo(engagementInsights.lastBuyerReplyAt)
+                      : "None"}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* D. Recommended Next Action */}
+          <Card className="border-[#111111]/20 bg-[#F7F6F2]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Zap className="h-4 w-4 text-[#111111]" />
+                Recommended Next Action
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {intentAssessment ? (
+                <div className="rounded-xl border border-[#E3E2DC] bg-white p-3.5 text-sm leading-relaxed text-[#111111]">
+                  {intentAssessment.recommended_next_action}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-xl border border-[#E3E2DC] bg-white p-3.5 text-xs text-[#5C5C57]">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  Run &ldquo;Assess Buyer Intent&rdquo; above to generate an evidence-grounded next action for this buyer.
+                </div>
+              )}
             </CardContent>
           </Card>
 
