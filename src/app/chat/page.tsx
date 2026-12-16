@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Building2, CheckCircle2, Loader2, RotateCcw, Send, ShieldAlert, User } from "lucide-react";
+import { Building2, CheckCircle2, Loader2, Mic, RotateCcw, Send, ShieldAlert, User } from "lucide-react";
 import { PublicShell } from "@/components/PublicShell";
 import { Button, Card, Input, Select, TierBadge } from "@/components/ui";
 import { FormattedText } from "@/components/FormattedText";
@@ -44,6 +44,40 @@ export default function PublicChatPage() {
   const [name, setName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [input, setInput] = React.useState("");
+  const [listening, setListening] = React.useState(false);
+  const recognitionRef = React.useRef<any>(null);
+
+  function toggleSpeech() {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) return;
+
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = language === "hinglish" ? "hi-IN" : "en-IN";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+
+    recognition.onresult = (event: any) => {
+      const transcript = Array.from(event.results)
+        .map((result: any) => result[0].transcript)
+        .join("");
+      setInput((prev) => `${prev}${prev ? " " : ""}${transcript}`);
+    };
+
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+
+    recognitionRef.current = recognition;
+    recognition.start();
+    setListening(true);
+  }
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -514,6 +548,19 @@ export default function PublicChatPage() {
                       : "e.g. Looking for a 3 BHK in Whitefield around 1.2 Cr..."
                   }
                 />
+                <button
+                  type="button"
+                  onClick={toggleSpeech}
+                  disabled={Boolean(pendingDemoBuyer) || loading}
+                  title={listening ? "Stop listening" : "Speak your message"}
+                  className={`rounded-full border px-3 transition-colors ${
+                    listening
+                      ? "border-red-400 bg-red-50 text-red-600"
+                      : "border-[#E3E2DC] text-[#5C5C57] hover:text-[#111111]"
+                  }`}
+                >
+                  <Mic className="h-4 w-4" />
+                </button>
                 <Button type="submit" disabled={loading || Boolean(pendingDemoBuyer) || !input.trim()}>
                   <Send className="h-4 w-4" />
                 </Button>
